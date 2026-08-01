@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small dependency-free validation for the static Pages entry point."""
+"""Dependency-free validation for the landing page and Jekyll documents."""
 
 from html.parser import HTMLParser
 from pathlib import Path
@@ -8,6 +8,11 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
+ROUTES = {
+    "runbook/": ("runbook.md", "/runbook/", "RUNBOOK.md"),
+    "journal/": ("journal.md", "/journal/", "JOURNAL.md"),
+    "agent-guide/": ("agent-guide.md", "/agent-guide/", "ADAPTATION.md"),
+}
 
 
 class SiteParser(HTMLParser):
@@ -43,13 +48,18 @@ class SiteParser(HTMLParser):
 
 
 def main() -> None:
+    index = (DOCS / "index.html").read_text(encoding="utf-8")
     parser = SiteParser()
-    parser.feed((DOCS / "index.html").read_text(encoding="utf-8"))
+    parser.feed(index)
     parser.close()
 
     failures: list[str] = list(parser.image_errors)
     for target in parser.local_targets:
-        if target and not (DOCS / target).is_file():
+        if not target:
+            continue
+        route = ROUTES.get(target)
+        exists = (DOCS / route[0]).is_file() if route else (DOCS / target).is_file()
+        if not exists:
             failures.append(f"missing local site target: {target}")
 
     duplicates = sorted({item for item in parser.ids if parser.ids.count(item) > 1})
@@ -58,6 +68,37 @@ def main() -> None:
     css = (DOCS / "style.css").read_text(encoding="utf-8")
     if css.count("{") != css.count("}"):
         failures.append("unbalanced CSS braces")
+
+    if "resolved that transition crash in subsequent tests" not in index:
+        failures.append("observed-result homepage copy is missing")
+
+    layout = (DOCS / "_layouts" / "document.html").read_text(encoding="utf-8")
+    for required in ("{{ content }}", "relative_url", "page.canonical_source"):
+        if required not in layout:
+            failures.append(f"document layout is missing: {required}")
+
+    config = (DOCS / "_config.yml").read_text(encoding="utf-8")
+    if "baseurl: /cyberpunk-2077-fsr4-mfg-linux" not in config:
+        failures.append("project Pages baseurl is missing")
+
+    for route, (filename, permalink, canonical) in ROUTES.items():
+        page = (DOCS / filename).read_text(encoding="utf-8")
+        if not page.startswith("---\n") or "\n---\n" not in page[4:]:
+            failures.append(f"invalid front matter: {filename}")
+            continue
+        _, metadata, body = page.split("---\n", 2)
+        expected_metadata = (
+            "layout: document",
+            f"permalink: {permalink}",
+            f"canonical_source: {canonical}",
+        )
+        for field in expected_metadata:
+            if field not in metadata:
+                failures.append(f"{filename} is missing metadata: {field}")
+        if not body.strip():
+            failures.append(f"empty Pages document: {filename}")
+        if f'href="{route}"' not in index:
+            failures.append(f"landing page does not link to {route}")
 
     if failures:
         raise SystemExit("\n".join(f"FAIL: {item}" for item in failures))

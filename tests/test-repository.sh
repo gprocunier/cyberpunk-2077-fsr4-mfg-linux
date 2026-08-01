@@ -10,7 +10,9 @@ fail() {
 
 for required in \
     README.md RUNBOOK.md JOURNAL.md ADAPTATION.md TROUBLESHOOTING.md \
-    THIRD_PARTY.md docs/index.html docs/style.css \
+    THIRD_PARTY.md docs/index.html docs/style.css docs/_config.yml \
+    docs/_layouts/document.html docs/runbook.md docs/journal.md \
+    docs/agent-guide.md scripts/sync_pages_docs.py \
     docs/assets/benchmark-no-rt.png \
     docs/assets/benchmark-rt-ultra.png \
     docs/assets/benchmark-path-tracing.png; do

@@ -8,7 +8,7 @@ This repository records a working Fedora/Proton deployment of Cyberpunk 2077 on 
 - static 3x frame generation as the conservative known-good setting;
 - an intact CET, RED4ext, and Ultimate ASI Loader proxy chain.
 
-The important result is not merely that the game launches. The tested configuration survives cold start, live 3D gameplay, benchmark runs, and returning from gameplay to the main menu. The last crash was fixed by disabling the HUD-less resource sent to the DLSSG path.
+The important result is not merely that the game launches. The tested configuration survives cold start, live 3D gameplay, benchmark runs, and returning from gameplay to the main menu. The deployment-specific setting that resolved the repeatable return-to-menu crash was `[DLSSG] DisableHudless=true`.
 
 > [!WARNING]
 > This is an experimental, version-pinned mod stack. Back up the game, Proton prefix, mod-loader proxies, and Steam manifest before changing anything. Do not install the Windows DLSS Enabler package over an existing modded Cyberpunk directory.
@@ -56,10 +56,10 @@ Global VRR was disabled on the tested desktop because it caused whole-image flic
 
 ## Documents
 
-- [Known-good runbook](RUNBOOK.md) — acquisition, installation, validation, and rollback.
-- [Troubleshooting journal](JOURNAL.md) — what failed, why it failed, and how the final state emerged.
+- [Known-good runbook](RUNBOOK.md) ([web edition](https://gprocunier.github.io/cyberpunk-2077-fsr4-mfg-linux/runbook/)) — acquisition, installation, validation, and rollback.
+- [Troubleshooting journal](JOURNAL.md) ([web edition](https://gprocunier.github.io/cyberpunk-2077-fsr4-mfg-linux/journal/)) — what failed, why it failed, and how the final state emerged.
 - [Troubleshooting map](TROUBLESHOOTING.md) — symptoms, evidence, and bounded remedies.
-- [Adaptation guide](ADAPTATION.md) — inputs and invariants for colleagues and their agents.
+- [Adaptation guide](ADAPTATION.md) ([web edition](https://gprocunier.github.io/cyberpunk-2077-fsr4-mfg-linux/agent-guide/)) — inputs and invariants for colleagues and their agents.
 - [Third-party and licensing notes](THIRD_PARTY.md) — redistribution boundaries and upstream references.
 - [Web edition](https://gprocunier.github.io/cyberpunk-2077-fsr4-mfg-linux/) — visual summary and benchmark gallery.
 
