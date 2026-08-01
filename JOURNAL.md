@@ -167,7 +167,7 @@ That distinguished the problem from:
 
 ## Phase 9: The final fix
 
-The controlled change was:
+The controlled OptiScaler change was:
 
 ```ini
 [DLSSG]
@@ -176,9 +176,24 @@ DisableHudless=true
 
 OptiScaler's general `[FrameGen] DisableHudless` setting remained `auto`; the targeted DLSSG backend setting was changed.
 
+That setting alone does not describe how the HUD was handled. The complete effective path in the successful sessions was:
+
+| Layer | Effective state | Result |
+| --- | --- | --- |
+| OptiScaler DLSSG backend | `DisableHudless=true` | The game's HUD-less color resource was set to null before DLSS Enabler evaluation. |
+| OptiScaler HUDFix | `DisableHUDFix=true`; `HUDFix=auto` | OptiScaler's separate HUD-less capture and tracking path was not used. |
+| OptiScaler dispatch override | `DispatchFlags=auto` (`0`) | OptiScaler did not explicitly request a DLSS Enabler HUD mode. |
+| DLSS Enabler HUD selector | `GAME`/`AUTO` (`HudDetectionMode=0`) | No HUD-detection mode was forced on or off. |
+| DLSS Enabler UI path | UI-texture support remained at its default disabled state | DLSS Enabler added `MFG_DEBUG_FLAG_IGNORE_UI_TEXTURE` (`0x10000000`), selecting its legacy HUD path. |
+| Temporal HUD pinning | Not enabled | `MFG_DEBUG_FLAG_TEMPORAL_HUD_PIN` (`0x04000000`) was not part of this tested recipe. |
+
+DLSS Enabler 4.8.13.5 ran without a `dlss-enabler.ini`, so the Enabler states above came from its compiled defaults and game auto-configuration. Cyberpunk was not in that build's automatic UI-pinning list. Because OptiScaler nulled `DLSSG.HUDLess` before the Enabler evaluated the frame, the Enabler's HUDless/backbuffer color-space mismatch heuristic also had no HUD-less resource with which to activate temporal HUD pinning.
+
+The active HUD-handling mechanism was therefore DLSS Enabler's legacy HUD path, selected by `IGNORE_UI_TEXTURE`; it was not OptiScaler HUDFix or verified temporal HUD pinning. HUD elements remained visually stable during the 20-30 minute gameplay tests, including movement and busy five-star-alarm scenes. That observation qualifies this exact stack, but it is not a general claim that disabling HUD-less is safe for every game or Enabler build.
+
 Afterward, MFG remained active and the game survived repeated gameplay-to-main resource teardown and reallocation. No new REDengine crash dump appeared during the successful cycles.
 
-The causal interpretation is that the HUD-less resource path was unsafe during Cyberpunk's menu-transition lifetime changes for this Enabler/Streamline combination. Disabling that resource removed the failing path while leaving the underlying MFG route active.
+The bounded conclusion is that disabling delivery of the HUD-less resource removed the reproducible menu-transition failure while leaving MFG and the Enabler's legacy HUD path active. The tests established that behavioral result; they did not establish the deeper internal cause of the resource-lifetime failure.
 
 ## Phase 10: Benchmark captures
 
