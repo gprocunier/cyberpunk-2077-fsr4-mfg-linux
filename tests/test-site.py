@@ -81,6 +81,14 @@ def main() -> None:
     if "DisableHudless=true" not in journal:
         failures.append("menu-transition fix is missing from the troubleshooting journal")
 
+    for phase in range(1, 11):
+        anchor = f'id="phase-{phase}"'
+        index_link = f'](#phase-{phase})'
+        if journal.count(anchor) != 1:
+            failures.append(f"journal must contain exactly one stable anchor: phase-{phase}")
+        if index_link not in journal:
+            failures.append(f"journal phase index is missing: phase-{phase}")
+
     rationale_requirements = (
         'id="why-mfg"',
         "Threadripper 1950X",

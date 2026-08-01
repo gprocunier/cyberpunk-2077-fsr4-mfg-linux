@@ -20,6 +20,23 @@ The goal evolved from “replace Cyberpunk's native FSR 3.1 upscaler with FSR 4.
 
 This journal distinguishes the live-tested deployment from later public-helper engineering. The standalone helper is tested against isolated fixtures; the original live deployment used a Goverlay-generated `bgmod` stage followed by a hash-pinned wrapper.
 
+## Phase index
+
+- [Phase 1: Start from a healthy host](#phase-1)
+- [Phase 2: Protect the modded game first](#phase-2)
+- [Phase 3: Establish the pre-MFG control](#phase-3)
+- [Phase 4: Why Cyberpunk was a viable MFG target](#phase-4)
+- [Phase 5: The stable Enabler build failed](#phase-5)
+- [Phase 6: Streamline 2.7.32 became part of the tested set](#phase-6)
+- [Phase 7: DLSS Enabler 4.8.13.5 passed](#phase-7)
+- [Phase 8: A delayed lifecycle crash remained](#phase-8)
+- [Phase 9: The final fix](#phase-9)
+- [Phase 10: Benchmark captures](#phase-10)
+
+The short anchors above are intentionally independent of heading wording, so links remain stable if a phase title is refined later.
+
+<a id="phase-1"></a>
+
 ## Phase 1: Start from a healthy host
 
 The workstation had recently moved from an Intel Arc A770 to a Radeon RX 9070 XT. Before blaming Proton or OptiScaler, the host was checked for:
@@ -33,6 +50,8 @@ The workstation had recently moved from an Intel Arc A770 to a Radeon RX 9070 XT
 The X399 platform was also corrected conceptually: it is not PCIe Gen5 hardware. Link capability was evaluated against the motherboard and CPU rather than the GPU's maximum marketing specification.
 
 No current kernel GPU hang explained the Cyberpunk behavior.
+
+<a id="phase-2"></a>
 
 ## Phase 2: Protect the modded game first
 
@@ -55,6 +74,8 @@ The safe rule became:
 5. Proton prefix registry files are treated as a matched part of the mod deployment.
 
 This rule prevented the MFG experiment from repeating an earlier all-mods-broken state.
+
+<a id="phase-3"></a>
 
 ## Phase 3: Establish the pre-MFG control
 
@@ -84,6 +105,8 @@ The flicker was isolated to HUD elements inside the viewport rather than the bac
 
 Global VRR also caused whole-image flicker on the tested desktop and was disabled. That was a separate effect from FG-specific HUD flicker.
 
+<a id="phase-4"></a>
+
 ## Phase 4: Why Cyberpunk was a viable MFG target
 
 Cyberpunk was a better MFG candidate than a title with no native frame-generation integration because it already supplied a real Streamline/DLSSG input. OptiScaler could therefore expose DLSS Enabler as a frame-generation output rather than inventing all motion/depth/HUD inputs through a generic injector.
@@ -98,6 +121,8 @@ Cyberpunk DLSSG input
 ```
 
 The exact routing labels changed during implementation. The working overlay ultimately reported the equivalent direct route as `NvngxFG -> NvngxFG`, with “Artur's DLSSG -> FSR3-MFG via DLSS Enabler.”
+
+<a id="phase-5"></a>
 
 ## Phase 5: The stable Enabler build failed
 
@@ -114,6 +139,8 @@ The experiment was kept single-variable:
 - same launcher/proxy protection;
 - change only the Enabler build after recording the failure.
 
+<a id="phase-6"></a>
+
 ## Phase 6: Streamline 2.7.32 became part of the tested set
 
 Cyberpunk shipped Streamline 2.7.1 in the tested build. DLSS Enabler's MFG route needed a newer API surface, so NVIDIA Streamline 2.7.32 was staged.
@@ -127,6 +154,8 @@ Permanently overwriting the game's eight Streamline DLLs was rejected. The launc
 5. refuses to overwrite an unexpected third version.
 
 This made a failed game launch recoverable without Steam verification or manual file surgery.
+
+<a id="phase-7"></a>
 
 ## Phase 7: DLSS Enabler 4.8.13.5 passed
 
@@ -159,6 +188,8 @@ OverrideForceDMFG=false
 
 Static x3 was retained as the normal baseline. x4 was clearly functional in gameplay, but it increased the distance between displayed FPS and base-render latency and had not yet completed every lifecycle test.
 
+<a id="phase-8"></a>
+
 ## Phase 8: A delayed lifecycle crash remained
 
 Gameplay stability was misleading. Returning from a save to the main menu crashed the game.
@@ -172,6 +203,8 @@ That distinguished the problem from:
 - a generic Proton startup failure;
 - the x3 multiplier itself;
 - CET or RED4ext startup.
+
+<a id="phase-9"></a>
 
 ## Phase 9: The final fix
 
@@ -202,6 +235,8 @@ The active HUD-handling mechanism was therefore DLSS Enabler's legacy HUD path, 
 Afterward, MFG remained active and the game survived repeated gameplay-to-main resource teardown and reallocation. No new REDengine crash dump appeared during the successful cycles.
 
 The bounded conclusion is that disabling delivery of the HUD-less resource removed the reproducible menu-transition failure while leaving MFG and the Enabler's legacy HUD path active. The tests established that behavioral result; they did not establish the deeper internal cause of the resource-lifetime failure.
+
+<a id="phase-10"></a>
 
 ## Phase 10: Benchmark captures
 
