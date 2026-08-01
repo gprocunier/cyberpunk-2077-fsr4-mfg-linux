@@ -50,6 +50,7 @@ class SiteParser(HTMLParser):
 def main() -> None:
     index = (DOCS / "index.html").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    journal = (ROOT / "JOURNAL.md").read_text(encoding="utf-8")
     parser = SiteParser()
     parser.feed(index)
     parser.close()
@@ -70,8 +71,15 @@ def main() -> None:
     if css.count("{") != css.count("}"):
         failures.append("unbalanced CSS braces")
 
-    if "resolved that transition crash in subsequent tests" not in index:
-        failures.append("observed-result homepage copy is missing")
+    for required in (
+        "returns to the main menu",
+        "restores Cyberpunk's original Streamline files after exit",
+    ):
+        if required not in index:
+            failures.append(f"validated lifecycle outcome is missing: {required}")
+
+    if "DisableHudless=true" not in journal:
+        failures.append("menu-transition fix is missing from the troubleshooting journal")
 
     rationale_requirements = (
         'id="why-mfg"',
@@ -93,6 +101,9 @@ def main() -> None:
         "the short version",
         "raw performance problem",
         "bounded fix",
+        "remaining repeatable failure",
+        "resolved that transition crash",
+        "disablehudless=true",
         "revolutionary",
         "seamlessly",
     ):
