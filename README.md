@@ -8,7 +8,7 @@ This repository records a working Fedora/Proton deployment of Cyberpunk 2077 on 
 - static 3x frame generation as the conservative known-good setting;
 - an intact CET, RED4ext, and Ultimate ASI Loader proxy chain.
 
-The tested configuration passes cold start, live 3D gameplay, benchmark runs, return to the main menu, and clean Streamline restoration after exit. `[DLSSG] DisableHudless=true` was required for repeatable menu transitions on this deployment.
+The tested configuration passes cold start, live 3D gameplay, benchmark runs, return to the main menu, and clean Streamline restoration after exit.
 
 > [!WARNING]
 > This is an experimental, version-pinned mod stack. Back up the game, Proton prefix, mod-loader proxies, and Steam manifest before changing anything. Do not install the Windows DLSS Enabler package over an existing modded Cyberpunk directory.
