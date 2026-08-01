@@ -8,10 +8,18 @@ This repository records a working Fedora/Proton deployment of Cyberpunk 2077 on 
 - static 3x frame generation as the conservative known-good setting;
 - an intact CET, RED4ext, and Ultimate ASI Loader proxy chain.
 
-The important result is not merely that the game launches. The tested configuration survives cold start, live 3D gameplay, benchmark runs, and returning from gameplay to the main menu. The deployment-specific setting that resolved the repeatable return-to-menu crash was `[DLSSG] DisableHudless=true`.
+The tested configuration passes cold start, live 3D gameplay, benchmark runs, return to the main menu, and clean Streamline restoration after exit. `[DLSSG] DisableHudless=true` was required for repeatable menu transitions on this deployment.
 
 > [!WARNING]
 > This is an experimental, version-pinned mod stack. Back up the game, Proton prefix, mod-loader proxies, and Steam manifest before changing anything. Do not install the Windows DLSS Enabler package over an existing modded Cyberpunk directory.
+
+## Why MFG matters on this platform
+
+The reference machine pairs a first-generation Threadripper 1950X and X399 motherboard—2017-era hardware—with a Radeon RX 9070 XT. The 1950X still has plenty of cores, but Cyberpunk's main game and render threads can cap the base frame rate before the modern GPU is fully occupied.
+
+MFG does not move game simulation, input processing, or draw submission from the CPU to the GPU. The engine still produces each complete frame at the base rate. FSR 4.1.1 upscales that frame, and the frame-generation path uses motion and depth data to synthesize two intermediate frames on the GPU, producing an effective x3 display cadence. When the base rate is CPU-limited, this improves presentation without requiring a separate CPU-submitted frame for every displayed frame.
+
+Across the three captures, approximate base-render averages of 53.2, 46.2, and 34.1 FPS corresponded to displayed averages of 159.50, 138.49, and 102.23 FPS. That includes 138.49 displayed FPS at Ray Tracing Ultra and 102.23 FPS in the qualified intended Path Tracing capture. Input response, simulation rate, and CPU-caused stutter remain governed by the base frame rate. The practical gain is smoother 1440p presentation without replacing the CPU, motherboard, and memory at the same time.
 
 ## Measured result
 

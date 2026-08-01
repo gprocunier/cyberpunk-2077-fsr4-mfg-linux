@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Fedora and Proton runbook for Cyberpunk 2077 with OptiScaler FSR 4.1.1 and DLSS Enabler multi-frame generation.">
+  <meta name="description" content="Measured Fedora and Proton deployment of Cyberpunk 2077 with FSR 4.1.1 and MFG on a Threadripper 1950X/X399 platform.">
   <title>Cyberpunk 2077 — FSR 4.1.1 + MFG on Linux</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -18,18 +18,18 @@
     <div class="hero-copy">
       <p class="eyebrow">Fedora 43 · Proton · Radeon RX 9070 XT</p>
       <h1>Cyberpunk 2077 with<br><span>FSR 4.1.1 + 3x MFG</span></h1>
-      <p class="lede">A reproducible, rollback-first record of the loader chain, failed paths, final menu-transition fix, and measured results.</p>
+      <p class="lede">A measured, rollback-first deployment that pairs a modern Radeon with a 2017-era Threadripper platform while preserving the existing mod stack.</p>
       <div class="actions">
         <a class="button primary" href="runbook/">Follow the runbook</a>
         <a class="button" href="#results">See results</a>
       </div>
     </div>
-    <dl class="snapshot">
-      <div><dt>Upscaler</dt><dd>FSR 4.1.1</dd></div>
-      <div><dt>Frame generation</dt><dd>DLSS Enabler · static 3x</dd></div>
-      <div><dt>Proton</dt><dd>GE-Proton10-30</dd></div>
-      <div><dt>Resolution</dt><dd>2560 × 1440</dd></div>
-    </dl>
+    <div class="snapshot" aria-label="Tested configuration summary">
+      <div><span>Upscaler</span><strong>FSR 4.1.1</strong></div>
+      <div><span>Frame generation</span><strong>DLSS Enabler · static 3x</strong></div>
+      <div><span>CPU platform</span><strong>Threadripper 1950X · X399</strong></div>
+      <div><span>Resolution</span><strong>2560 × 1440</strong></div>
+    </div>
   </header>
 
   <main>
@@ -39,9 +39,59 @@
         <h2 id="outcome">Stable beyond the benchmark</h2>
       </div>
       <div class="prose">
-        <p>The final stack cold-starts, loads the existing CET/RED4ext mod set, enters live 3D, runs static multi-frame generation, returns to the main menu, and restores Cyberpunk's original Streamline files after exit.</p>
+        <p>The validated stack cold-starts, loads the existing CET/RED4ext mod set, enters live 3D, runs static multi-frame generation, returns to the main menu, and restores Cyberpunk's original Streamline files after exit.</p>
         <p>The remaining repeatable failure occurred when returning to the main menu. Setting <code>[DLSSG] DisableHudless=true</code> resolved that transition crash in subsequent tests while keeping MFG active.</p>
       </div>
+    </section>
+
+    <section class="section rationale" aria-labelledby="why-mfg">
+      <div class="rationale-layout">
+        <div>
+          <p class="eyebrow">Why MFG matters here</p>
+          <h2 id="why-mfg">Using modern GPU headroom on a 2017 CPU platform</h2>
+          <div class="prose">
+            <p>The reference rig combines a first-generation Threadripper 1950X and X399 motherboard with a Radeon RX 9070 XT. The 1950X still has plenty of cores, but Cyberpunk's main game and render threads can cap the base frame rate before the modern GPU is fully occupied.</p>
+            <p>MFG does not move simulation, input processing, or draw submission from the CPU to the GPU. The engine still produces each complete frame at the base rate. FSR 4.1.1 upscales that frame, and the frame-generation path uses motion and depth data to synthesize two intermediate frames on the GPU. When the base rate is CPU-limited, this improves presentation without requiring a separate CPU-submitted frame for every displayed frame.</p>
+            <p>Across these captures, approximate base-render averages of 34–53 FPS corresponded to displayed x3 averages of 102–159 FPS. That range includes Ray Tracing Ultra and the qualified intended Path Tracing capture on the same 2017-era platform.</p>
+          </div>
+        </div>
+        <div class="hardware-facts" aria-label="Platform and benchmark facts">
+          <article>
+            <span>CPU platform</span>
+            <strong>TR 1950X + X399</strong>
+            <p>First-generation Threadripper platform released in 2017.</p>
+          </article>
+          <article>
+            <span>Approximate base average</span>
+            <strong>34–53 FPS</strong>
+            <p>Complete engine frames were produced at approximately this cadence.</p>
+          </article>
+          <article>
+            <span>Displayed x3 average</span>
+            <strong>102–159 FPS</strong>
+            <p>The benchmark totals include GPU-generated intermediate frames.</p>
+          </article>
+        </div>
+      </div>
+
+      <ol class="cadence-flow" aria-label="How multi-frame generation changes presentation cadence">
+        <li>
+          <span>CPU and engine</span>
+          <strong>Produce one complete frame</strong>
+          <p>Simulation, input, game-thread work, and draw submission set the base cadence.</p>
+        </li>
+        <li>
+          <span>Modern GPU</span>
+          <strong>Upscale and synthesize two frames</strong>
+          <p>FSR 4.1.1 and MFG use GPU capacity to produce the displayed frames.</p>
+        </li>
+        <li>
+          <span>Display output</span>
+          <strong>Present an effective x3 cadence</strong>
+          <p>Motion is smoother, while response and CPU-side stutter remain tied to the base rate.</p>
+        </li>
+      </ol>
+      <p class="note">MFG is not a CPU upgrade. It uses available GPU capacity to improve presentation smoothness; higher base frame rates still require faster CPU-side execution.</p>
     </section>
 
     <section class="section pipeline" aria-labelledby="pipeline">
@@ -93,14 +143,14 @@
     </section>
 
     <section class="section lessons" aria-labelledby="lessons">
-      <p class="eyebrow">What mattered</p>
-      <h2 id="lessons">The short version</h2>
+      <p class="eyebrow">Operating rules</p>
+      <h2 id="lessons">What the successful deployment requires</h2>
       <ol>
         <li><strong>Protect the mod chain.</strong> Never let a graphics installer overwrite an already-owned proxy name.</li>
         <li><strong>Pin artifacts, not URLs.</strong> Both nightly and trunk downloads can change while their links remain familiar.</li>
         <li><strong>Stage game-owned SDK files temporarily.</strong> Streamline 2.7.32 is present only while the wrapper owns the session.</li>
-        <li><strong>Test lifecycle transitions.</strong> Gameplay and x4 looked stable before return-to-menu exposed the real crash.</li>
-        <li><strong>Keep claims bounded.</strong> Static x3 is known good; x4 and newer artifacts remain candidates.</li>
+        <li><strong>Test lifecycle transitions.</strong> Gameplay and benchmarks did not predict return-to-menu stability.</li>
+        <li><strong>Keep claims bounded.</strong> Static x3 passed the full test; x4 and newer artifacts remain candidates.</li>
       </ol>
     </section>
 
