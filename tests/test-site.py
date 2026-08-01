@@ -49,6 +49,7 @@ class SiteParser(HTMLParser):
 
 def main() -> None:
     index = (DOCS / "index.html").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     parser = SiteParser()
     parser.feed(index)
     parser.close()
@@ -71,6 +72,32 @@ def main() -> None:
 
     if "resolved that transition crash in subsequent tests" not in index:
         failures.append("observed-result homepage copy is missing")
+
+    rationale_requirements = (
+        'id="why-mfg"',
+        "Threadripper 1950X",
+        "MFG does not move simulation",
+        "34–53 FPS",
+        "102–159 FPS",
+        "qualified intended Path Tracing",
+        "response and CPU-side stutter remain tied to the base rate",
+    )
+    for required in rationale_requirements:
+        if required not in index:
+            failures.append(f"platform rationale is missing: {required}")
+
+    public_copy = (index + "\n" + readme).lower()
+    for phrase in (
+        "game changer",
+        "not merely that the game launches",
+        "the short version",
+        "raw performance problem",
+        "bounded fix",
+        "revolutionary",
+        "seamlessly",
+    ):
+        if phrase in public_copy:
+            failures.append(f"promotional or debugging-style copy remains: {phrase}")
 
     layout = (DOCS / "_layouts" / "document.html").read_text(encoding="utf-8")
     for required in ("{{ content }}", "relative_url", "page.canonical_source"):
