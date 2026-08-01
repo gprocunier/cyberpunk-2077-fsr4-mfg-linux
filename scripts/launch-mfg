@@ -117,7 +117,7 @@ stage_streamline() {
 }
 
 # Invoked through the EXIT trap.
-# shellcheck disable=SC2329
+# shellcheck disable=SC2317,SC2329
 cleanup() {
     local status=$?
     set +e
@@ -128,7 +128,7 @@ cleanup() {
 }
 
 # Invoked through signal traps.
-# shellcheck disable=SC2329
+# shellcheck disable=SC2317,SC2329
 handle_signal() {
     local signal=$1
     local code=$2
