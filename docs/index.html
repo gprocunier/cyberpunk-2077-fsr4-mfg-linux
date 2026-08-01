@@ -11,16 +11,16 @@
   <header class="hero">
     <nav aria-label="Project navigation">
       <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux">Repository</a>
-      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/RUNBOOK.md">Runbook</a>
-      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/JOURNAL.md">Journal</a>
-      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/ADAPTATION.md">Agent guide</a>
+      <a href="runbook/">Runbook</a>
+      <a href="journal/">Journal</a>
+      <a href="agent-guide/">Agent guide</a>
     </nav>
     <div class="hero-copy">
       <p class="eyebrow">Fedora 43 · Proton · Radeon RX 9070 XT</p>
       <h1>Cyberpunk 2077 with<br><span>FSR 4.1.1 + 3x MFG</span></h1>
       <p class="lede">A reproducible, rollback-first record of the loader chain, failed paths, final menu-transition fix, and measured results.</p>
       <div class="actions">
-        <a class="button primary" href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/RUNBOOK.md">Follow the runbook</a>
+        <a class="button primary" href="runbook/">Follow the runbook</a>
         <a class="button" href="#results">See results</a>
       </div>
     </div>
@@ -40,7 +40,7 @@
       </div>
       <div class="prose">
         <p>The final stack cold-starts, loads the existing CET/RED4ext mod set, enters live 3D, runs static multi-frame generation, returns to the main menu, and restores Cyberpunk's original Streamline files after exit.</p>
-        <p>The last crash was not a raw performance problem. It occurred while menu transitions tore down and recreated frame-generation resources. The bounded fix was <code>[DLSSG] DisableHudless=true</code>.</p>
+        <p>The remaining repeatable failure occurred when returning to the main menu. Setting <code>[DLSSG] DisableHudless=true</code> resolved that transition crash in subsequent tests while keeping MFG active.</p>
       </div>
     </section>
 

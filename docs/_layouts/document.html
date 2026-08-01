@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{ page.description | escape }}">
+  <title>{{ page.title | escape }} — Cyberpunk 2077 FSR 4.1.1 + MFG</title>
+  <link rel="stylesheet" href="{{ '/style.css' | relative_url }}">
+</head>
+<body class="document-page">
+  <header class="doc-header">
+    <nav aria-label="Project navigation">
+      <a href="{{ '/' | relative_url }}">Overview</a>
+      <a href="{{ '/runbook/' | relative_url }}">Runbook</a>
+      <a href="{{ '/journal/' | relative_url }}">Journal</a>
+      <a href="{{ '/agent-guide/' | relative_url }}">Agent guide</a>
+      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux">Repository</a>
+    </nav>
+    <div class="doc-heading">
+      <p class="eyebrow">{{ page.eyebrow }}</p>
+      <h1>{{ page.title }}</h1>
+      <p class="lede">{{ page.description }}</p>
+      <a class="source-link" href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/{{ page.canonical_source }}">View canonical Markdown</a>
+    </div>
+  </header>
+
+  <main class="doc-main">
+    <article class="doc-content">
+      {{ content }}
+    </article>
+  </main>
+
+  <footer>
+    <p>This is an unofficial fan work and is not approved or endorsed by CD PROJEKT RED or the referenced technology projects.</p>
+    <p><a href="{{ '/' | relative_url }}">Return to the project overview</a>.</p>
+  </footer>
+</body>
+</html>

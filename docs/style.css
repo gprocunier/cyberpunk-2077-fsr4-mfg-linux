@@ -233,6 +233,91 @@ footer {
   font-size: .86rem;
 }
 
+.doc-header {
+  padding: 24px max(28px, calc((100vw - var(--max)) / 2)) 88px;
+  background:
+    linear-gradient(115deg, rgba(5, 8, 10, .98), rgba(13, 29, 34, .82)),
+    repeating-linear-gradient(90deg, transparent 0 79px, rgba(50, 233, 255, .055) 80px);
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-heading {
+  max-width: 900px;
+  padding-top: 88px;
+}
+
+.doc-header h1 {
+  margin: 16px 0 22px;
+  font-size: clamp(2.75rem, 6vw, 5.25rem);
+}
+
+.source-link {
+  display: inline-block;
+  margin-top: 22px;
+  font-family: "JetBrains Mono", "Cascadia Code", monospace;
+  font-size: .82rem;
+}
+
+.doc-main { overflow: visible; }
+
+.doc-content {
+  width: min(920px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 82px 0 110px;
+  color: var(--muted);
+}
+
+.doc-content h2,
+.doc-content h3,
+.doc-content h4 {
+  color: var(--ink);
+  letter-spacing: -.02em;
+}
+
+.doc-content h2 {
+  margin: 3.8rem 0 1.2rem;
+  padding-top: 1.8rem;
+  border-top: 1px solid var(--line);
+  font-size: clamp(1.85rem, 4vw, 2.65rem);
+}
+
+.doc-content h3 { margin: 2.6rem 0 1rem; font-size: 1.5rem; }
+.doc-content h4 { margin: 2rem 0 .8rem; font-size: 1.15rem; }
+.doc-content p, .doc-content li { max-width: 78ch; }
+.doc-content li + li { margin-top: .38rem; }
+.doc-content strong { color: var(--ink); }
+
+.doc-content pre {
+  overflow-x: auto;
+  margin: 1.5rem 0;
+  padding: 20px;
+  background: #050809;
+  border: 1px solid var(--line);
+}
+
+.doc-content pre code { color: #d6e0e4; }
+
+.doc-content table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  margin: 1.6rem 0;
+  border-collapse: collapse;
+}
+
+.doc-content th,
+.doc-content td {
+  min-width: 140px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.doc-content th { background: var(--panel-2); color: var(--ink); }
+.doc-content blockquote { margin: 1.6rem 0; padding: 2px 20px; border-left: 3px solid var(--yellow); }
+.doc-content hr { margin: 3rem 0; border: 0; border-top: 1px solid var(--line); }
+
 @media (max-width: 900px) {
   .hero { min-height: auto; }
   .hero-copy { padding-top: 90px; }
@@ -250,6 +335,9 @@ footer {
   .section { width: min(var(--max), calc(100% - 32px)); padding: 78px 0; }
   .snapshot { margin-top: 80px; }
   .lessons li { min-height: auto; }
+  .doc-header { padding-left: 24px; padding-right: 24px; }
+  .doc-heading { padding-top: 64px; }
+  .doc-content { width: min(920px, calc(100% - 32px)); padding: 62px 0 84px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

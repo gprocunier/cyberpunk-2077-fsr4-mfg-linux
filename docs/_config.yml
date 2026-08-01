@@ -1,0 +1,10 @@
+title: Cyberpunk 2077 FSR 4.1.1 and MFG on Linux
+description: Fedora and Proton deployment journal, runbook, and adaptation guide.
+url: https://gprocunier.github.io
+baseurl: /cyberpunk-2077-fsr4-mfg-linux
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+exclude:
+  - README.md

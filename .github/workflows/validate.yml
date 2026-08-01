@@ -23,4 +23,6 @@ jobs:
       - name: Check published surface
         run: tests/test-repository.sh
       - name: Check static site
-        run: python3 tests/test-site.py
+        run: |
+          python3 scripts/sync_pages_docs.py --check
+          python3 tests/test-site.py
