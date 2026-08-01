@@ -1,0 +1,15 @@
+# Downloaded or extracted third-party payloads never belong in Git.
+artifacts/
+backups/
+*.7z
+*.zip
+*.dll
+*.exe
+*.log
+*.dmp
+*.mdmp
+
+# Local deployment settings and test residue.
+config/deployment.env
+.cache/
+.tmp/

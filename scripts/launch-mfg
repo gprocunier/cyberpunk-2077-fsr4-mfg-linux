@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+launcher_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+runtime_file="$launcher_dir/deployment.runtime"
+
+if [[ ! -r "$runtime_file" ]]; then
+    printf 'Cyberpunk FSR4 MFG: missing runtime configuration: %s\n' "$runtime_file" >&2
+    exit 66
+fi
+
+# deployment.runtime is written by the setup helper with shell-escaped values.
+# It is owned by the current user and never downloaded.
+# shellcheck source=/dev/null
+source "$runtime_file"
+
+streamline_files=(
+    sl.common.dll
+    sl.dlss.dll
+    sl.dlss_d.dll
+    sl.dlss_g.dll
+    sl.interposer.dll
+    sl.nis.dll
+    sl.pcl.dll
+    sl.reflex.dll
+)
+
+child_pid=''
+streamline_staged=0
+
+log() {
+    printf 'Cyberpunk FSR4 MFG: %s\n' "$*" >&2
+}
+
+file_sha() {
+    sha256sum -- "$1" | awk '{print $1}'
+}
+
+listed_sha() {
+    local list_file=$1
+    local name=$2
+    awk -v wanted="$name" '$2 == wanted { print $1; exit }' "$list_file"
+}
+
+require_sha() {
+    local file=$1
+    local expected=$2
+    local actual
+
+    [[ -f "$file" ]] || { log "required file is missing: $file"; return 66; }
+    actual=$(file_sha "$file")
+    [[ "$actual" == "$expected" ]] || {
+        log "hash mismatch for $file"
+        log "expected $expected, found $actual"
+        return 65
+    }
+}
+
+restore_streamline() {
+    local file current original_hash staged_hash
+    local failed=0
+
+    for file in "${streamline_files[@]}"; do
+        original_hash=$(listed_sha "$ORIGINAL_STREAMLINE_MANIFEST" "$file")
+        staged_hash=$(listed_sha "$STAGED_STREAMLINE_MANIFEST" "$file")
+        [[ -n "$original_hash" && -n "$staged_hash" ]] || {
+            log "missing Streamline manifest entry for $file"
+            failed=1
+            continue
+        }
+
+        if [[ ! -f "$GAME_DIR/$file" ]]; then
+            log "cannot restore missing live Streamline file: $GAME_DIR/$file"
+            failed=1
+            continue
+        fi
+
+        current=$(file_sha "$GAME_DIR/$file")
+        if [[ "$current" == "$staged_hash" ]]; then
+            cp -f -- "$ORIGINAL_STREAMLINE_DIR/$file" "$GAME_DIR/$file"
+        elif [[ "$current" != "$original_hash" ]]; then
+            log "refusing to overwrite an unknown Streamline file: $GAME_DIR/$file"
+            log "found $current"
+            failed=1
+            continue
+        fi
+
+        require_sha "$GAME_DIR/$file" "$original_hash" || failed=1
+    done
+
+    streamline_staged=0
+    (( failed == 0 ))
+}
+
+stage_streamline() {
+    local file original_hash staged_hash current
+
+    restore_streamline
+    # Mark the transaction active before the first copy so a signal or hash
+    # failure during partial staging still restores every original.
+    streamline_staged=1
+    for file in "${streamline_files[@]}"; do
+        original_hash=$(listed_sha "$ORIGINAL_STREAMLINE_MANIFEST" "$file")
+        staged_hash=$(listed_sha "$STAGED_STREAMLINE_MANIFEST" "$file")
+        require_sha "$ORIGINAL_STREAMLINE_DIR/$file" "$original_hash"
+        require_sha "$STAGED_STREAMLINE_DIR/$file" "$staged_hash"
+
+        current=$(file_sha "$GAME_DIR/$file")
+        [[ "$current" == "$original_hash" ]] || {
+            log "live original changed before staging: $GAME_DIR/$file"
+            return 65
+        }
+        cp -f -- "$STAGED_STREAMLINE_DIR/$file" "$GAME_DIR/$file"
+        require_sha "$GAME_DIR/$file" "$staged_hash"
+    done
+    log 'staged Streamline 2.7.32 for this game session.'
+}
+
+# Invoked through the EXIT trap.
+# shellcheck disable=SC2329
+cleanup() {
+    local status=$?
+    set +e
+    if (( streamline_staged )); then
+        restore_streamline || log 'automatic Streamline restoration needs operator attention.'
+    fi
+    return "$status"
+}
+
+# Invoked through signal traps.
+# shellcheck disable=SC2329
+handle_signal() {
+    local signal=$1
+    local code=$2
+    log "received $signal; stopping the child process and restoring Streamline."
+    if [[ -n "$child_pid" ]] && kill -0 "$child_pid" 2>/dev/null; then
+        kill -TERM "$child_pid" 2>/dev/null || true
+        wait "$child_pid" 2>/dev/null || true
+    fi
+    child_pid=''
+    if (( streamline_staged )); then
+        restore_streamline || log 'signal-time Streamline restoration needs operator attention.'
+    fi
+    trap - EXIT
+    exit "$code"
+}
+
+trap cleanup EXIT
+trap 'handle_signal HUP 129' HUP
+trap 'handle_signal INT 130' INT
+trap 'handle_signal TERM 143' TERM
+
+(( $# > 0 )) || { log 'no game command was supplied.'; exit 64; }
+[[ -d "$GAME_DIR" ]] || { log "game directory is missing: $GAME_DIR"; exit 66; }
+
+stage_streamline
+
+export PROTON_FSR4_UPGRADE=1
+if [[ -n "${WINEDLLOVERRIDES-}" ]]; then
+    export WINEDLLOVERRIDES="${WINEDLLOVERRIDES};wininet=n,b"
+else
+    export WINEDLLOVERRIDES='wininet=n,b'
+fi
+
+log 'verified the staged payload; launching the game.'
+set +e
+"$@" &
+child_pid=$!
+wait "$child_pid"
+game_status=$?
+child_pid=''
+set -e
+
+exit "$game_status"

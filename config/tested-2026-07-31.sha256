@@ -1,0 +1,33 @@
+# Cyberpunk 2077 FSR 4.1.1 + MFG tested artifact manifest.
+# Format: SHA-256, two spaces, logical extracted path.
+#
+# Operator-supplied rolling/trunk archives:
+#   archives/OptiScaler_v0.10.0-pre1_20260731.7z
+#   archives/DLSS Enabler 4.8.13.5 TRUNK.zip
+# Public fixed release:
+#   https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.7.32/streamline-sdk-v2.7.32.zip
+
+13158a211025c2efadd480215da4f01e3885cedec53f559ab2c6dee65333c075  archives/OptiScaler_v0.10.0-pre1_20260731.7z
+5650bff44cbac1dbf0c20be5e047db381b7f36562855257b41c11db1817fe604  archives/DLSS Enabler 4.8.13.5 TRUNK.zip
+67f721078abcf98fa74379ff97ead5fb14f07a514c808b62eebc364cd961f79e  archives/streamline-sdk-v2.7.32.zip
+
+dcf63ae3f092640b559c6dee0e9f7b2bfa8cea8b81546b45d5ea9c832a5f3fd7  optiscaler/OptiScaler.dll
+cf319c8c1e7a37ca87a61e454a34a35a63fb12b92606a39c3b3faa34052364dc  optiscaler/OptiScaler.ini
+e2d85aa05a9bd9ed8b38935fdf5199372cca6f74c12015143bb6f945ee1608aa  optiscaler/OptiScaler/amd_fidelityfx_loader_dx12.dll
+d0dcccc74a43c44ba435b7a369b456e0970d8a4464e4bd683119b374f2c9fb46  optiscaler/OptiScaler/amd_fidelityfx_upscaler_dx12.dll
+02297beedd285e822d3a64f314cf00faf378dcec0edc47ff0c4dd71b3a8c2f18  optiscaler/OptiScaler/amd_fidelityfx_framegeneration_dx12.dll
+a1624cc4238fef046f30c4d80ce3f47be63fc5f5373f49e3ee9edb9960f54c78  optiscaler/OptiScaler/amd_fidelityfx_vk.dll
+61aeeab7fdcfb6d1742f86c14c68c663d759607d01a6132645c857291eaebb86  optiscaler/OptiScaler/libxell.dll
+251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7  optiscaler/OptiScaler/libxess.dll
+c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e  optiscaler/OptiScaler/libxess_dx11.dll
+ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27  optiscaler/OptiScaler/libxess_fg.dll
+bc879197566b9ef9a0b7494c95409e1a3c18b268bddb3a426d218470564b2a19  enabler/version.dll
+
+b4a38987b3094eaf39ef1237af4436ac5bb77674d6def2cbeabdba062d1b83b8  streamline/bin/x64/sl.common.dll
+4a49d0ff75ef90f38c88c74bf75f6e37edfe8205200c7f73a54ad15138f853ae  streamline/bin/x64/sl.dlss.dll
+9116460c24fbbcd0e90b0a5a6c73142a47fa185c420eae53adb6b17198461636  streamline/bin/x64/sl.dlss_d.dll
+6197c518273f6ba7b47544289d656cc87613715429b0dd946d8ad2a6656da4d2  streamline/bin/x64/sl.dlss_g.dll
+e96bb9eb2930f57190a6dc76a24ff354114b8fcc75bff6a3b60fee2fba0bdc40  streamline/bin/x64/sl.interposer.dll
+2b617388a47d6ae6950b78aa8f7b203006a47e830d4ae5cf900fb5857565c8cc  streamline/bin/x64/sl.nis.dll
+266ef376af886c4c6b74b0e76c66072962f75f976ea90b3d6317c502316249d4  streamline/bin/x64/sl.pcl.dll
+df054996c2db2250908759b04c06b455b6e1889bcd0d5dc74feaca9d2286ff0d  streamline/bin/x64/sl.reflex.dll

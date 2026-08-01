@@ -1,0 +1,777 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+repo_root=$(cd -- "$script_dir/.." && pwd -P)
+
+app_id=1091500
+streamline_url='https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.7.32/streamline-sdk-v2.7.32.zip'
+optiscaler_archive_name='OptiScaler_v0.10.0-pre1_20260731.7z'
+enabler_archive_name='DLSS Enabler 4.8.13.5 TRUNK.zip'
+streamline_archive_name='streamline-sdk-v2.7.32.zip'
+
+streamline_files=(
+    sl.common.dll
+    sl.dlss.dll
+    sl.dlss_d.dll
+    sl.dlss_g.dll
+    sl.interposer.dll
+    sl.nis.dll
+    sl.pcl.dll
+    sl.reflex.dll
+)
+
+optiscaler_payloads=(
+    amd_fidelityfx_loader_dx12.dll
+    amd_fidelityfx_upscaler_dx12.dll
+    amd_fidelityfx_framegeneration_dx12.dll
+    amd_fidelityfx_vk.dll
+    libxell.dll
+    libxess.dll
+    libxess_dx11.dll
+    libxess_fg.dll
+)
+
+command_name=${1:-help}
+if (( $# > 0 )); then
+    shift
+fi
+
+manifest_file=${MANIFEST_FILE:-$repo_root/config/tested-2026-07-31.sha256}
+steam_library=${STEAM_LIBRARY:-${HOME}/.local/share/Steam/steamapps}
+game_dir=${GAME_DIR:-$steam_library/common/Cyberpunk 2077/bin/x64}
+prefix_dir=${PREFIX_DIR:-$steam_library/compatdata/$app_id/pfx}
+profile_dir=${PROFILE_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/cyberpunk-fsr4-mfg}
+artifact_cache=${ARTIFACT_CACHE:-${XDG_CACHE_HOME:-${HOME}/.cache}/cyberpunk-fsr4-mfg}
+backup_root=${BACKUP_ROOT:-${XDG_STATE_HOME:-${HOME}/.local/state}/cyberpunk-fsr4-mfg/backups}
+
+optiscaler_archive=''
+enabler_archive=''
+streamline_archive=''
+backup_id=''
+channel='tested'
+apply=0
+allow_unvalidated=0
+force_steam_running=0
+active_install_backup=''
+install_committed=0
+
+usage() {
+    cat <<'EOF'
+Usage: cyberpunk-fsr4-mfg COMMAND [OPTIONS]
+
+Commands:
+  doctor                 Inspect the host, game, prefix, and conflicts.
+  fetch                  Import pinned archives and fetch Streamline 2.7.32.
+  install                Show the install plan; add --apply to execute it.
+  verify                 Verify the installed loader, config, and proxy chain.
+  print-launch-options   Print the Steam launch-options line.
+  rollback               Show rollback; add --apply to restore a backup.
+  help                    Show this help.
+
+Options:
+  --manifest FILE
+  --steam-library DIR
+  --game-dir DIR
+  --prefix-dir DIR
+  --profile-dir DIR
+  --artifact-cache DIR
+  --backup-root DIR
+  --optiscaler-archive FILE
+  --enabler-archive FILE
+  --streamline-archive FILE
+  --backup ID
+  --channel tested|candidate
+  --allow-unvalidated
+  --force-steam-running
+  --apply
+
+Environment variables with the uppercase forms of the path options are also
+accepted. The tested channel is the only installable channel.
+EOF
+}
+
+info() {
+    printf 'INFO: %s\n' "$*"
+}
+
+warn() {
+    printf 'WARNING: %s\n' "$*" >&2
+}
+
+die() {
+    printf 'ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+while (( $# > 0 )); do
+    case "$1" in
+        --manifest) manifest_file=$2; shift 2 ;;
+        --steam-library) steam_library=$2; shift 2 ;;
+        --game-dir) game_dir=$2; shift 2 ;;
+        --prefix-dir) prefix_dir=$2; shift 2 ;;
+        --profile-dir) profile_dir=$2; shift 2 ;;
+        --artifact-cache) artifact_cache=$2; shift 2 ;;
+        --backup-root) backup_root=$2; shift 2 ;;
+        --optiscaler-archive) optiscaler_archive=$2; shift 2 ;;
+        --enabler-archive) enabler_archive=$2; shift 2 ;;
+        --streamline-archive) streamline_archive=$2; shift 2 ;;
+        --backup) backup_id=$2; shift 2 ;;
+        --channel) channel=$2; shift 2 ;;
+        --allow-unvalidated) allow_unvalidated=1; shift ;;
+        --force-steam-running) force_steam_running=1; shift ;;
+        --apply) apply=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "unknown option: $1" ;;
+    esac
+done
+
+case "$channel" in
+    tested|candidate) ;;
+    *) die "unsupported channel '$channel'; expected tested or candidate" ;;
+esac
+
+appmanifest="$steam_library/appmanifest_${app_id}.acf"
+tested_cache="$artifact_cache/tested"
+tested_archives="$tested_cache/archives"
+tested_extracted="$tested_cache/extracted"
+
+file_sha() {
+    sha256sum -- "$1" | awk '{print $1}'
+}
+
+manifest_sha() {
+    local logical_path=$1
+    awk -v wanted="$logical_path" '
+        !/^#/ && length($0) >= 67 {
+            hash=substr($0, 1, 64)
+            path=substr($0, 67)
+            if (path == wanted) { print hash; exit }
+        }
+    ' "$manifest_file"
+}
+
+require_manifest_entry() {
+    local logical_path=$1
+    local expected
+    expected=$(manifest_sha "$logical_path")
+    [[ -n "$expected" ]] || die "manifest has no entry for $logical_path"
+    printf '%s\n' "$expected"
+}
+
+require_sha() {
+    local file=$1
+    local expected=$2
+    local actual
+    [[ -f "$file" ]] || die "required file is missing: $file"
+    actual=$(file_sha "$file")
+    [[ "$actual" == "$expected" ]] || die "hash mismatch for $file (expected $expected, found $actual)"
+}
+
+require_command() {
+    command -v "$1" >/dev/null 2>&1 || die "required command is missing: $1"
+}
+
+quote_runtime() {
+    printf '%s=%q\n' "$1" "$2"
+}
+
+validate_manifest() {
+    [[ -r "$manifest_file" ]] || die "manifest is not readable: $manifest_file"
+    while IFS= read -r logical; do
+        require_manifest_entry "$logical" >/dev/null
+    done <<EOF
+archives/$optiscaler_archive_name
+archives/$enabler_archive_name
+archives/$streamline_archive_name
+optiscaler/OptiScaler.dll
+optiscaler/OptiScaler.ini
+enabler/version.dll
+EOF
+}
+
+import_archive() {
+    local supplied=$1
+    local logical_path=$2
+    local destination=$3
+    local expected
+
+    expected=$(require_manifest_entry "$logical_path")
+    if [[ -f "$destination" ]]; then
+        require_sha "$destination" "$expected"
+        info "already cached and verified: $destination"
+        return
+    fi
+    [[ -n "$supplied" ]] || die "supply --$(basename "$logical_path" | tr '[:upper:] ' '[:lower:]-') for $logical_path"
+    require_sha "$supplied" "$expected"
+    cp -f -- "$supplied" "$destination"
+    require_sha "$destination" "$expected"
+    info "imported and verified: $logical_path"
+}
+
+verify_extracted_tree() {
+    local root=$1
+    local logical expected
+    while read -r expected logical; do
+        [[ -n "${expected:-}" && -n "${logical:-}" ]] || continue
+        case "$logical" in
+            optiscaler/*|enabler/*|streamline/*)
+                require_sha "$root/$logical" "$expected"
+                ;;
+        esac
+    done < <(awk '!/^#/ && NF == 2 {print $1, $2}' "$manifest_file")
+}
+
+fetch_candidate() {
+    (( allow_unvalidated )) || die 'candidate fetch requires --allow-unvalidated'
+    [[ -n "$optiscaler_archive" || -n "$enabler_archive" || -n "$streamline_archive" ]] || \
+        die 'candidate fetch requires at least one explicitly supplied archive'
+
+    local candidate_dir stamp archive
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    candidate_dir="$artifact_cache/candidate/$stamp"
+    mkdir -p -- "$candidate_dir"
+    for archive in "$optiscaler_archive" "$enabler_archive" "$streamline_archive"; do
+        [[ -n "$archive" ]] || continue
+        [[ -f "$archive" ]] || die "candidate archive is missing: $archive"
+        cp -f -- "$archive" "$candidate_dir/$(basename "$archive")"
+        file_sha "$candidate_dir/$(basename "$archive")" | \
+            awk -v name="$(basename "$archive")" '{print $1 "  " name}'
+    done > "$candidate_dir/CANDIDATE.sha256"
+    info "stored unvalidated candidate inventory at $candidate_dir"
+    warn 'candidate artifacts are isolated and cannot be installed by this helper.'
+}
+
+fetch_tested() {
+    local expected tmp previous
+    require_command sha256sum
+    require_command unzip
+    require_command 7z
+    require_command curl
+    validate_manifest
+
+    mkdir -p -- "$tested_archives"
+    import_archive "$optiscaler_archive" "archives/$optiscaler_archive_name" "$tested_archives/$optiscaler_archive_name"
+    import_archive "$enabler_archive" "archives/$enabler_archive_name" "$tested_archives/$enabler_archive_name"
+
+    expected=$(require_manifest_entry "archives/$streamline_archive_name")
+    if [[ -f "$tested_archives/$streamline_archive_name" ]]; then
+        require_sha "$tested_archives/$streamline_archive_name" "$expected"
+        info "already cached and verified: $tested_archives/$streamline_archive_name"
+    elif [[ -n "$streamline_archive" ]]; then
+        require_sha "$streamline_archive" "$expected"
+        cp -f -- "$streamline_archive" "$tested_archives/$streamline_archive_name"
+    else
+        tmp=$(mktemp --tmpdir="$tested_archives" '.streamline.XXXXXXXX')
+        if ! curl --fail --location --proto '=https' --tlsv1.2 --output "$tmp" "$streamline_url"; then
+            rm -f -- "$tmp"
+            die 'failed to download Streamline 2.7.32'
+        fi
+        require_sha "$tmp" "$expected"
+        mv -- "$tmp" "$tested_archives/$streamline_archive_name"
+    fi
+    require_sha "$tested_archives/$streamline_archive_name" "$expected"
+
+    tmp=$(mktemp -d --tmpdir="$tested_cache" '.extract.XXXXXXXX')
+    mkdir -p -- "$tmp/optiscaler" "$tmp/enabler" "$tmp/streamline"
+    7z x -y -o"$tmp/optiscaler" "$tested_archives/$optiscaler_archive_name" >/dev/null
+    unzip -q "$tested_archives/$enabler_archive_name" -d "$tmp/enabler"
+    unzip -q "$tested_archives/$streamline_archive_name" 'bin/x64/*' -d "$tmp/streamline"
+    verify_extracted_tree "$tmp"
+
+    if [[ -d "$tested_extracted" ]]; then
+        if verify_extracted_tree "$tested_extracted" >/dev/null 2>&1; then
+            info 'existing extracted payload is already valid.'
+            find "$tmp" -depth -delete
+            return
+        fi
+        previous="$tested_cache/extracted.previous.$(date -u +%Y%m%dT%H%M%SZ)"
+        mv -- "$tested_extracted" "$previous"
+        warn "moved the invalid previous extraction to $previous"
+    fi
+    mv -- "$tmp" "$tested_extracted"
+    info "tested artifacts are ready under $tested_extracted"
+}
+
+doctor() {
+    local failures=0 conflict
+    printf '## Host\n'
+    printf 'Kernel: %s\n' "$(uname -r)"
+    printf 'Session: %s\n' "${XDG_SESSION_TYPE:-unknown}"
+    if [[ -r /etc/os-release ]]; then
+        # shellcheck source=/etc/os-release disable=SC1091
+        . /etc/os-release
+        printf 'Distribution: %s\n' "${PRETTY_NAME:-unknown}"
+    fi
+
+    printf '\n## GPU and Vulkan\n'
+    if command -v lspci >/dev/null 2>&1; then
+        lspci -nnk | awk '/VGA compatible controller|Display controller/{show=4} show>0{print;show--}'
+    else
+        warn 'lspci is missing (Fedora package: pciutils).'
+    fi
+    if command -v vulkaninfo >/dev/null 2>&1; then
+        vulkaninfo --summary 2>/dev/null | awk '/Vulkan Instance Version|deviceName|driverName|driverInfo/'
+    else
+        warn 'vulkaninfo is missing (Fedora package: vulkan-tools).'
+    fi
+
+    printf '\n## Paths\n'
+    printf 'Steam library: %s\nGame directory: %s\nPrefix: %s\nProfile: %s\n' \
+        "$steam_library" "$game_dir" "$prefix_dir" "$profile_dir"
+    [[ -f "$game_dir/Cyberpunk2077.exe" ]] || { warn 'Cyberpunk2077.exe was not found.'; failures=1; }
+    [[ -f "$prefix_dir/user.reg" ]] || { warn 'Proton prefix user.reg was not found.'; failures=1; }
+    if [[ -f "$prefix_dir/user.reg" ]]; then
+        if grep -q '"Version"="win11"' "$prefix_dir/user.reg"; then
+            info 'prefix contains a Win11 app-default identity.'
+        else
+            warn 'no Win11 identity was found in user.reg; FSR4/FG deployments should use Win11.'
+        fi
+    fi
+    if [[ -f "$appmanifest" ]]; then
+        awk -F'"' '/"buildid"/{print "Steam build ID: " $4; exit}' "$appmanifest"
+    else
+        warn "Steam appmanifest was not found: $appmanifest"
+    fi
+
+    printf '\n## Conflicts\n'
+    for conflict in fakenvapi.dll _nvngx.dll nvapi64.dll nvapi64-proxy.dll dlss-enabler.dll OptiScaler.dll; do
+        if [[ -f "$game_dir/$conflict" ]]; then
+            warn "conflicting injector is present: $game_dir/$conflict"
+            failures=1
+        fi
+    done
+    for conflict in winmm.dll version.dll dbghelp.dll; do
+        if [[ -f "$game_dir/$conflict" ]]; then
+            printf 'Protected proxy present: %s (%s)\n' "$conflict" "$(file_sha "$game_dir/$conflict")"
+        else
+            printf 'Protected proxy absent: %s\n' "$conflict"
+        fi
+    done
+
+    printf '\n## Fedora packages\n'
+    if command -v rpm >/dev/null 2>&1; then
+        rpm -q curl p7zip p7zip-plugins unzip vulkan-tools gamemode 2>&1 || true
+    fi
+
+    if (( failures )); then
+        warn 'doctor found blocking or unresolved items.'
+        return 1
+    fi
+    info 'doctor found no blocking path or injector problem.'
+}
+
+assert_install_sources() {
+    [[ "$channel" == tested ]] || die 'only the tested channel may be installed'
+    validate_manifest
+    [[ -d "$tested_extracted" ]] || die 'tested artifacts are not extracted; run fetch first'
+    verify_extracted_tree "$tested_extracted"
+}
+
+assert_processes_stopped() {
+    if pgrep -f 'Cyberpunk2077\.exe' >/dev/null 2>&1; then
+        die 'Cyberpunk2077.exe is running; stop it before changing the deployment'
+    fi
+    if pgrep -x steam >/dev/null 2>&1 && (( ! force_steam_running )); then
+        die 'Steam is running; stop it or explicitly pass --force-steam-running'
+    fi
+}
+
+check_conflicts() {
+    local conflict
+    for conflict in fakenvapi.dll _nvngx.dll nvapi64.dll nvapi64-proxy.dll dlss-enabler.dll OptiScaler.dll; do
+        [[ ! -f "$game_dir/$conflict" ]] || die "conflicting injector must be resolved first: $game_dir/$conflict"
+    done
+}
+
+merge_ini() {
+    local template=$1
+    local delta=$2
+    local output=$3
+    awk '
+        FNR == NR {
+            line=$0
+            sub(/\r$/, "", line)
+            if (line ~ /^\[[^]]+\]$/) { dsection=line; next }
+            if (line !~ /^[[:space:]]*[;#]/ && index(line, "=") > 0) {
+                split(line, pair, "=")
+                key=pair[1]
+                value=substr(line, index(line, "=") + 1)
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+                updates[dsection SUBSEP key]=value
+                order[++count]=dsection SUBSEP key
+            }
+            next
+        }
+        {
+            line=$0
+            sub(/\r$/, "", line)
+            if (line ~ /^\[[^]]+\]$/) section=line
+            if (line !~ /^[[:space:]]*[;#]/ && index(line, "=") > 0) {
+                split(line, pair, "=")
+                key=pair[1]
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+                slot=section SUBSEP key
+                if (slot in updates) {
+                    print key "=" updates[slot]
+                    seen[slot]=1
+                    next
+                }
+            }
+            print line
+        }
+        END {
+            for (i=1; i<=count; i++) {
+                slot=order[i]
+                if (!(slot in seen)) {
+                    split(slot, parts, SUBSEP)
+                    if (parts[1] != last_section) {
+                        print ""
+                        print parts[1]
+                        last_section=parts[1]
+                    }
+                    print parts[2] "=" updates[slot]
+                }
+            }
+        }
+    ' "$delta" "$template" > "$output"
+}
+
+backup_path() {
+    local backup_dir=$1
+    local manifest=$2
+    local source=$3
+    local label=$4
+    local destination
+    destination="$backup_dir/files/$label"
+    mkdir -p -- "$(dirname -- "$destination")"
+    if [[ -e "$source" ]]; then
+        cp -a -- "$source" "$destination"
+        printf 'present\t%s\t%s\t%s\n' "$source" "files/$label" "$(file_sha "$destination")" >> "$manifest"
+    else
+        printf 'absent\t%s\t-\t-\n' "$source" >> "$manifest"
+    fi
+}
+
+recover_failed_install() {
+    local status=$?
+    local state target relative expected failed_profile
+    local backup_dir=${active_install_backup:-}
+
+    if (( status == 0 || install_committed )) || [[ -z "$backup_dir" ]]; then
+        return "$status"
+    fi
+
+    warn "installation failed; restoring the pre-install state from $backup_dir"
+    set +e
+    if [[ -r "$backup_dir/restore.tsv" ]]; then
+        while IFS=$'\t' read -r state target relative expected; do
+            [[ -n "$state" && -n "$target" ]] || continue
+            case "$state" in
+                present)
+                    if [[ -f "$backup_dir/$relative" ]] && \
+                       [[ "$(file_sha "$backup_dir/$relative" 2>/dev/null)" == "$expected" ]]; then
+                        mkdir -p -- "$(dirname -- "$target")"
+                        cp -a -- "$backup_dir/$relative" "$target"
+                    else
+                        warn "could not validate the recovery copy for $target; leaving its current state in place"
+                    fi
+                    ;;
+                absent)
+                    rm -f -- "$target"
+                    ;;
+                *)
+                    warn "unknown recovery state '$state' for $target"
+                    ;;
+            esac
+        done < "$backup_dir/restore.tsv"
+    else
+        warn "recovery manifest is missing: $backup_dir/restore.tsv"
+    fi
+
+    if [[ -e "$profile_dir" ]]; then
+        failed_profile="$backup_dir/managed-profile-after-failed-install"
+        if [[ -e "$failed_profile" ]]; then
+            warn "failed-install profile already exists at $failed_profile; leaving $profile_dir in place"
+        else
+            mv -- "$profile_dir" "$failed_profile"
+        fi
+    fi
+    warn 'automatic recovery finished; inspect the backup before retrying'
+    return "$status"
+}
+
+trap recover_failed_install EXIT
+
+write_reference_manifest() {
+    local output=$1
+    shift
+    local file
+    : > "$output"
+    for file in "$@"; do
+        if [[ -f "$file" ]]; then
+            printf '%s  %s\n' "$(file_sha "$file")" "$(basename "$file")" >> "$output"
+        fi
+    done
+}
+
+install_plan() {
+    printf '%s\n' 'Install plan:'
+    printf '  game directory: %s\n' "$game_dir"
+    printf '  prefix reference: %s\n' "$prefix_dir"
+    printf '  managed profile: %s\n' "$profile_dir"
+    printf '  backup root: %s\n' "$backup_root"
+    printf '%s\n' '  preserve winmm.dll, version.dll, dbghelp.dll, and prefix registry hashes'
+    printf '%s\n' '  install OptiScaler as wininet.dll plus pinned support payloads'
+    printf '%s\n' '  install DLSS Enabler under the headless filename'
+    printf '%s\n' '  keep original Streamline at rest; stage 2.7.32 only inside the launcher'
+    printf '%s\n' '  merge the minimal known-good MFG deltas into the pinned OptiScaler template'
+    printf '%s\n' '  disable OptiPatcher.asi only if present, preserving it in the backup/profile'
+}
+
+install_apply() {
+    local stamp backup_dir manifest tmp_ini file source expected
+    local -a targets proxy_refs registry_refs
+
+    [[ -f "$game_dir/Cyberpunk2077.exe" ]] || die "game executable is missing: $game_dir/Cyberpunk2077.exe"
+    [[ -f "$prefix_dir/user.reg" ]] || die "prefix is missing: $prefix_dir/user.reg"
+    [[ ! -e "$profile_dir" ]] || die "managed profile already exists: $profile_dir (verify or roll it back first)"
+    assert_processes_stopped
+    check_conflicts
+
+    for file in "${streamline_files[@]}"; do
+        [[ -f "$game_dir/$file" ]] || die "Cyberpunk original Streamline file is missing: $game_dir/$file"
+    done
+
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    backup_dir="$backup_root/$stamp"
+    if [[ -e "$backup_dir" ]]; then
+        stamp="$stamp-$$"
+        backup_dir="$backup_root/$stamp"
+    fi
+    [[ ! -e "$backup_dir" ]] || die "backup already exists: $backup_dir"
+    mkdir -p -- "$backup_dir/files/game" "$backup_dir/files/plugins" "$backup_dir/reference"
+    manifest="$backup_dir/restore.tsv"
+    : > "$manifest"
+
+    targets=(
+        "$game_dir/wininet.dll"
+        "$game_dir/OptiScaler.ini"
+        "$game_dir/amd_fidelityfx_loader_dx12.dll"
+        "$game_dir/amd_fidelityfx_dx12.dll"
+        "$game_dir/amd_fidelityfx_upscaler_dx12.dll"
+        "$game_dir/amd_fidelityfx_framegeneration_dx12.dll"
+        "$game_dir/amd_fidelityfx_vk.dll"
+        "$game_dir/libxell.dll"
+        "$game_dir/libxess.dll"
+        "$game_dir/libxess_dx11.dll"
+        "$game_dir/libxess_fg.dll"
+        "$game_dir/dlss-enabler-headless.dll"
+    )
+    for file in "${targets[@]}"; do
+        backup_path "$backup_dir" "$manifest" "$file" "game/$(basename "$file")"
+    done
+    backup_path "$backup_dir" "$manifest" "$game_dir/plugins/OptiPatcher.asi" 'plugins/OptiPatcher.asi'
+
+    proxy_refs=("$game_dir/winmm.dll" "$game_dir/version.dll" "$game_dir/dbghelp.dll")
+    registry_refs=("$prefix_dir/user.reg" "$prefix_dir/system.reg" "$prefix_dir/userdef.reg")
+    write_reference_manifest "$backup_dir/reference/protected-proxies.sha256" "${proxy_refs[@]}"
+    write_reference_manifest "$backup_dir/reference/prefix-registry.sha256" "${registry_refs[@]}"
+    write_reference_manifest "$backup_dir/reference/original-streamline.sha256" \
+        "${streamline_files[@]/#/$game_dir/}"
+
+    active_install_backup=$backup_dir
+    install_committed=0
+
+    mkdir -p -- "$profile_dir/payload/streamline" "$profile_dir/original-streamline" "$profile_dir/disabled"
+    printf '%s\n' "$stamp" > "$profile_dir/.managed-by-cyberpunk-fsr4-mfg"
+    for file in "${streamline_files[@]}"; do
+        cp -a -- "$game_dir/$file" "$profile_dir/original-streamline/$file"
+        cp -a -- "$tested_extracted/streamline/bin/x64/$file" "$profile_dir/payload/streamline/$file"
+    done
+    cp -a -- "$backup_dir/reference/original-streamline.sha256" "$profile_dir/original-streamline.sha256"
+    write_reference_manifest "$profile_dir/staged-streamline.sha256" \
+        "${streamline_files[@]/#/$profile_dir/payload/streamline/}"
+
+    cp -f -- "$tested_extracted/optiscaler/OptiScaler.dll" "$game_dir/wininet.dll"
+    for file in "${optiscaler_payloads[@]}"; do
+        source="$tested_extracted/optiscaler/OptiScaler/$file"
+        cp -f -- "$source" "$game_dir/$file"
+    done
+    cp -f -- "$tested_extracted/optiscaler/OptiScaler/amd_fidelityfx_loader_dx12.dll" "$game_dir/amd_fidelityfx_dx12.dll"
+    cp -f -- "$tested_extracted/enabler/version.dll" "$game_dir/dlss-enabler-headless.dll"
+
+    tmp_ini=$(mktemp --tmpdir="$game_dir" '.OptiScaler.ini.XXXXXXXX')
+    merge_ini "$tested_extracted/optiscaler/OptiScaler.ini" "$repo_root/config/OptiScaler.mfg.ini" "$tmp_ini"
+    mv -f -- "$tmp_ini" "$game_dir/OptiScaler.ini"
+
+    if [[ -f "$game_dir/plugins/OptiPatcher.asi" ]]; then
+        mv -- "$game_dir/plugins/OptiPatcher.asi" "$profile_dir/disabled/OptiPatcher.asi"
+    fi
+
+    cp -f -- "$script_dir/launch-mfg" "$profile_dir/launch-mfg"
+    chmod 0755 "$profile_dir/launch-mfg"
+    {
+        quote_runtime GAME_DIR "$game_dir"
+        quote_runtime ORIGINAL_STREAMLINE_DIR "$profile_dir/original-streamline"
+        quote_runtime STAGED_STREAMLINE_DIR "$profile_dir/payload/streamline"
+        quote_runtime ORIGINAL_STREAMLINE_MANIFEST "$profile_dir/original-streamline.sha256"
+        quote_runtime STAGED_STREAMLINE_MANIFEST "$profile_dir/staged-streamline.sha256"
+        quote_runtime BACKUP_ID "$stamp"
+    } > "$profile_dir/deployment.runtime"
+
+    write_reference_manifest "$profile_dir/protected-proxies.sha256" "${proxy_refs[@]}"
+    write_reference_manifest "$profile_dir/prefix-registry.sha256" "${registry_refs[@]}"
+    write_reference_manifest "$profile_dir/installed-game-files.sha256" "${targets[@]}"
+
+    # Verify all pinned live targets before declaring success.
+    require_sha "$game_dir/wininet.dll" "$(require_manifest_entry 'optiscaler/OptiScaler.dll')"
+    require_sha "$game_dir/dlss-enabler-headless.dll" "$(require_manifest_entry 'enabler/version.dll')"
+    for file in "${optiscaler_payloads[@]}"; do
+        expected=$(require_manifest_entry "optiscaler/OptiScaler/$file")
+        require_sha "$game_dir/$file" "$expected"
+    done
+    require_sha "$game_dir/amd_fidelityfx_dx12.dll" \
+        "$(require_manifest_entry 'optiscaler/OptiScaler/amd_fidelityfx_loader_dx12.dll')"
+
+    printf '%s\n' "$stamp" > "$backup_root/current"
+    install_committed=1
+    active_install_backup=''
+
+    info "installation complete; rollback backup is $stamp"
+    info 'paste the output of print-launch-options into Steam.'
+}
+
+install_command() {
+    assert_install_sources
+    install_plan
+    if (( ! apply )); then
+        info 'dry run only; rerun with --apply after stopping Cyberpunk and Steam.'
+        return
+    fi
+    install_apply
+}
+
+verify_list_against_dir() {
+    local list=$1
+    local directory=$2
+    local expected name
+    while read -r expected name; do
+        [[ -n "${expected:-}" && -n "${name:-}" ]] || continue
+        require_sha "$directory/$name" "$expected"
+    done < "$list"
+}
+
+verify_command() {
+    local expected file
+    [[ -r "$profile_dir/deployment.runtime" ]] || die "managed profile is not installed: $profile_dir"
+    [[ -r "$profile_dir/.managed-by-cyberpunk-fsr4-mfg" ]] || die 'managed profile marker is missing'
+
+    require_sha "$game_dir/wininet.dll" "$(require_manifest_entry 'optiscaler/OptiScaler.dll')"
+    require_sha "$game_dir/dlss-enabler-headless.dll" "$(require_manifest_entry 'enabler/version.dll')"
+    for file in "${optiscaler_payloads[@]}"; do
+        expected=$(require_manifest_entry "optiscaler/OptiScaler/$file")
+        require_sha "$game_dir/$file" "$expected"
+    done
+    require_sha "$game_dir/amd_fidelityfx_dx12.dll" \
+        "$(require_manifest_entry 'optiscaler/OptiScaler/amd_fidelityfx_loader_dx12.dll')"
+    verify_list_against_dir "$profile_dir/original-streamline.sha256" "$game_dir"
+    verify_list_against_dir "$profile_dir/protected-proxies.sha256" "$game_dir"
+    verify_list_against_dir "$profile_dir/prefix-registry.sha256" "$prefix_dir"
+
+    grep -Eq '^[[:space:]]*Dx12Upscaler[[:space:]]*=[[:space:]]*ffx' "$game_dir/OptiScaler.ini" || die 'Dx12Upscaler=ffx is missing'
+    grep -Eqi '^[[:space:]]*FGInput[[:space:]]*=[[:space:]]*nvngxfg' "$game_dir/OptiScaler.ini" || die 'FGInput=NvngxFG is missing'
+    grep -Eqi '^[[:space:]]*FGOutput[[:space:]]*=[[:space:]]*nvngxfg' "$game_dir/OptiScaler.ini" || die 'FGOutput=NvngxFG is missing'
+    grep -Eq '^[[:space:]]*OverrideInterpolationCount[[:space:]]*=[[:space:]]*2' "$game_dir/OptiScaler.ini" || die 'static x3 override is missing'
+    grep -Eqi '^[[:space:]]*DisableHudless[[:space:]]*=[[:space:]]*true' "$game_dir/OptiScaler.ini" || die 'DisableHudless=true is missing'
+
+    if grep -q '"Version"="win11"' "$prefix_dir/user.reg"; then
+        info 'Win11 prefix identity found.'
+    else
+        warn 'Win11 prefix identity was not found.'
+    fi
+    info 'installed payload, at-rest Streamline, proxy references, registry references, and MFG settings all verify.'
+}
+
+print_launch_options() {
+    printf 'WINEDLLOVERRIDES="winmm,version=n,b" PROTON_ENABLE_WAYLAND=1 PROTON_NO_ESYNC=1 PROTON_NO_FSYNC=1 PROTON_USE_NTSYNC=1 ionice -c2 -n4 gamemoderun "%s/launch-mfg" %%command%% --launcher-skip -modded\n' "$profile_dir"
+}
+
+rollback_plan() {
+    local selected=$1
+    printf 'Rollback plan:\n  backup: %s\n  game: %s\n  managed profile: %s\n' "$selected" "$game_dir" "$profile_dir"
+    printf '%s\n' '  restore pre-install files, remove only helper-created files, and preserve the retired managed profile inside the backup.'
+}
+
+rollback_apply() {
+    local selected=$1
+    local backup_dir="$backup_root/$selected"
+    local state target relative expected displaced
+
+    [[ -r "$backup_dir/restore.tsv" ]] || die "rollback manifest is missing: $backup_dir/restore.tsv"
+    assert_processes_stopped
+    displaced="$backup_dir/rollback-displaced"
+    mkdir -p -- "$displaced"
+
+    while IFS=$'\t' read -r state target relative expected; do
+        [[ -n "$state" && -n "$target" ]] || continue
+        case "$state" in
+            present)
+                require_sha "$backup_dir/$relative" "$expected"
+                if [[ -e "$target" ]]; then
+                    cp -a -- "$target" "$displaced/$(basename "$target")"
+                fi
+                mkdir -p -- "$(dirname -- "$target")"
+                cp -a -- "$backup_dir/$relative" "$target"
+                require_sha "$target" "$expected"
+                ;;
+            absent)
+                if [[ -e "$target" ]]; then
+                    cp -a -- "$target" "$displaced/$(basename "$target")"
+                    rm -f -- "$target"
+                fi
+                ;;
+            *) die "unknown rollback state '$state'" ;;
+        esac
+    done < "$backup_dir/restore.tsv"
+
+    if [[ -r "$profile_dir/.managed-by-cyberpunk-fsr4-mfg" ]] && \
+       [[ "$(<"$profile_dir/.managed-by-cyberpunk-fsr4-mfg")" == "$selected" ]]; then
+        mv -- "$profile_dir" "$backup_dir/managed-profile-after-rollback"
+    else
+        warn 'managed profile marker does not match; profile was left in place.'
+    fi
+    if [[ -r "$backup_root/current" ]] && [[ "$(<"$backup_root/current")" == "$selected" ]]; then
+        mv -- "$backup_root/current" "$backup_dir/current-pointer-after-rollback"
+    fi
+    info "rollback $selected completed; displaced installed files are preserved under $displaced"
+}
+
+rollback_command() {
+    local selected=$backup_id
+    if [[ -z "$selected" && -r "$backup_root/current" ]]; then
+        selected=$(<"$backup_root/current")
+    fi
+    [[ -n "$selected" ]] || die 'no backup selected; pass --backup ID'
+    [[ "$selected" != */* && "$selected" != *..* ]] || die 'backup ID must be a single safe path component'
+    rollback_plan "$selected"
+    if (( ! apply )); then
+        info 'dry run only; rerun with --apply after stopping Cyberpunk and Steam.'
+        return
+    fi
+    rollback_apply "$selected"
+}
+
+case "$command_name" in
+    help) usage ;;
+    doctor) doctor ;;
+    fetch)
+        if [[ "$channel" == candidate ]]; then fetch_candidate; else fetch_tested; fi
+        ;;
+    install) install_command ;;
+    verify) verify_command ;;
+    print-launch-options) print_launch_options ;;
+    rollback) rollback_command ;;
+    *) usage >&2; die "unknown command: $command_name" ;;
+esac

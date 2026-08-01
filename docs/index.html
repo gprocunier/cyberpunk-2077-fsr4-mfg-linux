@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Fedora and Proton runbook for Cyberpunk 2077 with OptiScaler FSR 4.1.1 and DLSS Enabler multi-frame generation.">
+  <title>Cyberpunk 2077 — FSR 4.1.1 + MFG on Linux</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <nav aria-label="Project navigation">
+      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux">Repository</a>
+      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/RUNBOOK.md">Runbook</a>
+      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/JOURNAL.md">Journal</a>
+      <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/ADAPTATION.md">Agent guide</a>
+    </nav>
+    <div class="hero-copy">
+      <p class="eyebrow">Fedora 43 · Proton · Radeon RX 9070 XT</p>
+      <h1>Cyberpunk 2077 with<br><span>FSR 4.1.1 + 3x MFG</span></h1>
+      <p class="lede">A reproducible, rollback-first record of the loader chain, failed paths, final menu-transition fix, and measured results.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/RUNBOOK.md">Follow the runbook</a>
+        <a class="button" href="#results">See results</a>
+      </div>
+    </div>
+    <dl class="snapshot">
+      <div><dt>Upscaler</dt><dd>FSR 4.1.1</dd></div>
+      <div><dt>Frame generation</dt><dd>DLSS Enabler · static 3x</dd></div>
+      <div><dt>Proton</dt><dd>GE-Proton10-30</dd></div>
+      <div><dt>Resolution</dt><dd>2560 × 1440</dd></div>
+    </dl>
+  </header>
+
+  <main>
+    <section class="section story" aria-labelledby="outcome">
+      <div>
+        <p class="eyebrow">Outcome</p>
+        <h2 id="outcome">Stable beyond the benchmark</h2>
+      </div>
+      <div class="prose">
+        <p>The final stack cold-starts, loads the existing CET/RED4ext mod set, enters live 3D, runs static multi-frame generation, returns to the main menu, and restores Cyberpunk's original Streamline files after exit.</p>
+        <p>The last crash was not a raw performance problem. It occurred while menu transitions tore down and recreated frame-generation resources. The bounded fix was <code>[DLSSG] DisableHudless=true</code>.</p>
+      </div>
+    </section>
+
+    <section class="section pipeline" aria-labelledby="pipeline">
+      <p class="eyebrow">Loader topology</p>
+      <h2 id="pipeline">Keep every proxy in its lane</h2>
+      <div class="flow" role="list" aria-label="Graphics loader flow">
+        <div role="listitem"><strong>Cyberpunk</strong><span>Native DX12 and Streamline input</span></div>
+        <i aria-hidden="true">→</i>
+        <div role="listitem"><strong>OptiScaler</strong><span><code>wininet.dll</code> · FSR 4.1.1</span></div>
+        <i aria-hidden="true">→</i>
+        <div role="listitem"><strong>DLSS Enabler</strong><span>Headless backend · FSR3-MFG</span></div>
+        <i aria-hidden="true">→</i>
+        <div role="listitem"><strong>3x output</strong><span>Static, conservative baseline</span></div>
+      </div>
+      <p class="note">Existing <code>winmm.dll</code>, <code>version.dll</code>, and <code>dbghelp.dll</code> remain owned by CET/RED4ext/ASI loading.</p>
+    </section>
+
+    <section class="section results" id="results" aria-labelledby="results-title">
+      <p class="eyebrow">Built-in benchmark</p>
+      <h2 id="results-title">Three workloads, one pinned stack</h2>
+      <div class="result-grid">
+        <article class="result-card">
+          <div class="metric"><span>159.50</span> average FPS</div>
+          <h3>No ray or path tracing</h3>
+          <p>126.85 minimum · 189.16 maximum</p>
+          <a href="assets/benchmark-no-rt.png">
+            <img src="assets/benchmark-no-rt.png" alt="Cyberpunk 2077 benchmark result showing 159.50 average FPS without ray tracing">
+          </a>
+        </article>
+        <article class="result-card">
+          <div class="metric"><span>138.49</span> average FPS</div>
+          <h3>Ray Tracing Ultra</h3>
+          <p>117.99 minimum · 158.22 maximum</p>
+          <a href="assets/benchmark-rt-ultra.png">
+            <img src="assets/benchmark-rt-ultra.png" alt="Cyberpunk 2077 benchmark result showing 138.49 average FPS with Ray Tracing Ultra">
+          </a>
+        </article>
+        <article class="result-card caution">
+          <div class="metric"><span>102.23</span> average FPS</div>
+          <h3>Intended Path Tracing run</h3>
+          <p>90.01 minimum · 114.60 maximum</p>
+          <a href="assets/benchmark-path-tracing.png">
+            <img src="assets/benchmark-path-tracing.png" alt="Cyberpunk 2077 intended Path Tracing benchmark result showing 102.23 average FPS">
+          </a>
+          <p class="caption">Qualified evidence: the saved PT flag was enabled, but the result panel reported Ray Tracing off.</p>
+        </article>
+      </div>
+      <p class="note">These are displayed x3 rates. Approximate base-render averages were 53.2, 46.2, and 34.1 FPS. Generated FPS does not erase base-render latency.</p>
+    </section>
+
+    <section class="section lessons" aria-labelledby="lessons">
+      <p class="eyebrow">What mattered</p>
+      <h2 id="lessons">The short version</h2>
+      <ol>
+        <li><strong>Protect the mod chain.</strong> Never let a graphics installer overwrite an already-owned proxy name.</li>
+        <li><strong>Pin artifacts, not URLs.</strong> Both nightly and trunk downloads can change while their links remain familiar.</li>
+        <li><strong>Stage game-owned SDK files temporarily.</strong> Streamline 2.7.32 is present only while the wrapper owns the session.</li>
+        <li><strong>Test lifecycle transitions.</strong> Gameplay and x4 looked stable before return-to-menu exposed the real crash.</li>
+        <li><strong>Keep claims bounded.</strong> Static x3 is known good; x4 and newer artifacts remain candidates.</li>
+      </ol>
+    </section>
+
+    <section class="section toolkit" aria-labelledby="toolkit">
+      <div>
+        <p class="eyebrow">Portable tooling</p>
+        <h2 id="toolkit">Dry-run first. Rollback always.</h2>
+      </div>
+      <div class="terminal" aria-label="Example setup commands">
+        <span>$ ./scripts/cyberpunk-fsr4-mfg doctor</span>
+        <span>$ ./scripts/cyberpunk-fsr4-mfg fetch </span>
+        <span class="indent">--optiscaler-archive /path/to/build.7z </span>
+        <span class="indent">--enabler-archive /path/to/build.zip</span>
+        <span>$ ./scripts/cyberpunk-fsr4-mfg install</span>
+        <span>$ ./scripts/cyberpunk-fsr4-mfg install --apply</span>
+        <span>$ ./scripts/cyberpunk-fsr4-mfg verify</span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>This is an unofficial fan work and is not approved or endorsed by CD PROJEKT RED or the referenced technology projects.</p>
+    <p>No game or vendor DLLs are distributed. <a href="https://github.com/gprocunier/cyberpunk-2077-fsr4-mfg-linux/blob/main/THIRD_PARTY.md">Licensing and third-party notes</a>.</p>
+  </footer>
+</body>
+</html>
